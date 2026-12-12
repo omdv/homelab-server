@@ -59,13 +59,13 @@ All manifests are in this directory; there are no enrollment overlays or alterna
 
 ## Accounts and public access
 
-The API uses `INVITE_ONLY=0` and `FIRST_USER_ADMIN=1`. Registration requires no invitation; the first successfully registered profile on an empty instance becomes administrator. Subsequent registrations create ordinary profiles. This is the operator-selected public enrollment policy: anyone reaching the site can register, and whoever registers first can claim administrator access.
+The API uses `INVITE_ONLY=1`. New profiles require a valid invitation issued by an existing administrator. Existing profiles can still sign in normally. `FIRST_USER_ADMIN=1` remains configured, but does not bypass the invitation requirement.
 
-After Argo CD syncs the configuration, open **https://gym.kblb.io**, choose **Create new profile**, and register with a password or passkey. Verify the Admin dashboard for the first profile. There is no Google sign-in step. Keep this hostname stable: passkeys registered at localhost or another domain will not authenticate here.
+After Argo CD syncs the configuration, sign in at **https://gym.kblb.io**. Administrators can issue invitations; invited users choose **Create new profile**, provide the invitation, and register with a password or passkey. There is no Google sign-in step. Keep this hostname stable: passkeys registered at localhost or another domain will not authenticate here.
 
-`PASSWORD_LOGIN=1` enables password-based profile creation and **Sign in with password** using the profile name. Passkeys remain available; guest mode stays disabled. Open signup does not permit unauthenticated access to another user's data; protected API requests still require a valid native session or bearer token. Existing profiles and administrator assignments survive the removal of the external login gate.
+`PASSWORD_LOGIN=1` enables password-based profile creation and **Sign in with password** using the profile name. Passkeys remain available; guest mode stays disabled. Invite-only signup does not replace profile authentication; protected API requests still require a valid native session or bearer token. Existing profiles and administrator assignments survive the removal of the external login gate.
 
-An empty restored volume, or deletion of every profile, makes first-profile administrator assignment available again. Preserve and restore the account database instead of exposing an empty instance unintentionally. Do not change to invite-only mode before an administrator exists.
+An empty restored volume, or deletion of every profile, leaves nobody able to issue invitations. Restore the existing account database; invite-only mode does not automatically reopen signup or grant access to the first visitor.
 
 Verify after deployment that HTTP redirects to HTTPS, TLS validates, the site and `/api/config` respond without a Google redirect, native registration works, and `/api/me` rejects an unauthenticated request. Keep credentials, session cookies, invitations, and pairing tokens out of Git and terminal logs.
 
