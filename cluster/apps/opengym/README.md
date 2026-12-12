@@ -31,7 +31,7 @@ kubectl -n networking get middleware oauth2-proxy-chain
 
 The policy expects Traefik pods labelled `app.kubernetes.io/name=traefik` in `networking`, matching the checked-in chart. Confirm the live labels, NetworkPolicy enforcement, and that Traefik is not using a host-network arrangement that bypasses pod selectors. The API's port 3000 must not be reachable from other workloads. Kubelet probes and pod-local web-to-API traffic remain necessary.
 
-Choose the **actual node holding `/pool/config`**, verify its architecture is amd64 or arm64, and prepare the dedicated directory there:
+The local PV is pinned to the existing `kubernetes.io/hostname=homelab` label on node **homelab** (amd64). Prepare the dedicated directory on that host:
 
 ```sh
 # Run on the verified storage host, not on the workstation.
@@ -39,18 +39,9 @@ sudo install -d -o 0 -g 0 -m 0700 /pool/config/opengym
 sudo test -d /pool/config/opengym
 ```
 
-Do not change ownership recursively on existing data without checking its contents and backup first. From the management workstation, assign the required storage label to that node only:
+Do not change ownership recursively on existing data without checking its contents and backup first. No custom node label is required. If `homelab` is unavailable, the workload stays pending rather than opening an empty directory on another node. A deliberate storage migration must restore the data on the new host before updating the PV placement.
 
-```sh
-read -r -p 'Verified storage node name: ' NODE
-kubectl get node "$NODE" -o wide
-kubectl get nodes -l opengym-data=true
-# Proceed only if no other node carries this label.
-kubectl label node "$NODE" opengym-data=true
-kubectl get nodes -l opengym-data=true -o name
-```
-
-The final command must return exactly the intended node. A missing label leaves the workload pending; it must not be added to another node merely to make scheduling succeed. Restore the data before moving the label during a deliberate migration, and remove it from the old node first.
+An already-created PV may reject an affinity change because the field is immutable on the cluster's Kubernetes version/configuration. Do not enable automatic force replacement or delete a bound claim to bypass that error; preserve the data and arrange a controlled storage-resource migration if Argo CD reports it.
 
 The repository configures a proxied wildcard DNS record for `kblb.io`, and `gym.kblb.io` resolves through Cloudflare. This does not prove the live origin is correct. Verify DNS targets this cluster, Cloudflare uses encrypted origin connections, and the HTTP-01 challenge can reach cert-manager's solver. Disable content rewriting such as Rocket Loader for this hostname if active; do not cache `/api/` or put Cloudflare Access/challenges in front of native API requests. These are host-scoped checks, not instructions to weaken other services' protection.
 

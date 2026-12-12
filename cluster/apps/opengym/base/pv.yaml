@@ -23,7 +23,7 @@ spec:
     required:
       nodeSelectorTerms:
         - matchExpressions:
-            - key: opengym-data
+            - key: kubernetes.io/hostname
               operator: In
               values:
-                - "true"
+                - homelab
