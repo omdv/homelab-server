@@ -13,7 +13,7 @@ Some of the features of K3s cluster:
 - Paperless document archival
 - Plex media server and samba
 - [Romm.app](https://romm.app/)
-- [openGym workout tracking](cluster/apps/opengym/README.md): staged setup for `https://gym.kblb.io`, with invite-only native authentication after protected administrator enrollment
+- [openGym workout tracking](cluster/apps/opengym/README.md): `https://gym.kblb.io` with native signup and passkey authentication
 - My own [Interactive Brokers trading bot](https://github.com/omdv/ibkr-trading)
 - Nocodb deployment for above trading app
 

@@ -61,9 +61,9 @@ All manifests are in this directory; there are no enrollment overlays or alterna
 
 The API uses `INVITE_ONLY=0` and `FIRST_USER_ADMIN=1`. Registration requires no invitation; the first successfully registered profile on an empty instance becomes administrator. Subsequent registrations create ordinary profiles. This is the operator-selected public enrollment policy: anyone reaching the site can register, and whoever registers first can claim administrator access.
 
-After Argo CD syncs the configuration, open **https://gym.kblb.io**, create your profile with a passkey, and verify the Admin dashboard. There is no Google sign-in step. Keep this hostname stable: passkeys registered at localhost or another domain will not authenticate here.
+After Argo CD syncs the configuration, open **https://gym.kblb.io**, choose **Create new profile**, and register with a password or passkey. Verify the Admin dashboard for the first profile. There is no Google sign-in step. Keep this hostname stable: passkeys registered at localhost or another domain will not authenticate here.
 
-Guest mode and password login remain disabled. Open signup does not permit unauthenticated access to another user's data; protected API requests still require a valid native session or bearer token. Existing profiles and administrator assignments survive the removal of the external login gate.
+`PASSWORD_LOGIN=1` enables password-based profile creation and **Sign in with password** using the profile name. Passkeys remain available; guest mode stays disabled. Open signup does not permit unauthenticated access to another user's data; protected API requests still require a valid native session or bearer token. Existing profiles and administrator assignments survive the removal of the external login gate.
 
 An empty restored volume, or deletion of every profile, makes first-profile administrator assignment available again. Preserve and restore the account database instead of exposing an empty instance unintentionally. Do not change to invite-only mode before an administrator exists.
 

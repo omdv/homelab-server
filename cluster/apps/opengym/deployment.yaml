@@ -42,7 +42,7 @@ spec:
             - name: ALLOW_GUEST
               value: "0"
             - name: PASSWORD_LOGIN
-              value: "0"
+              value: "1"
             - name: COACH_DISABLED
               value: "1"
             - name: TRUST_PROXY
