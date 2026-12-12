@@ -26,35 +26,9 @@ spec:
           ports:
             - name: api
               containerPort: 3000
-          env:
-            - name: PORT
-              value: "3000"
-            - name: DATA_DIR
-              value: /data
-            - name: RP_ID
-              value: gym.kblb.io
-            - name: ORIGIN
-              value: https://gym.kblb.io
-            - name: INVITE_ONLY
-              value: "1"
-            - name: FIRST_USER_ADMIN
-              value: "1"
-            - name: ALLOW_GUEST
-              value: "0"
-            - name: PASSWORD_LOGIN
-              value: "1"
-            - name: COACH_DISABLED
-              value: "1"
-            - name: TRUST_PROXY
-              value: "0"
-            - name: MCP
-              value: "off"
-            - name: MEDIA_QUOTA_MB
-              value: "200"
-            - name: MEDIA_VIDEO_MAX_MB
-              value: "100"
-            - name: MEDIA_MIN_FREE_MB
-              value: "512"
+          envFrom:
+            - configMapRef:
+                name: opengym-config
           resources:
             requests:
               cpu: 100m
@@ -95,19 +69,9 @@ spec:
           ports:
             - name: web
               containerPort: 8080
-          env:
-            - name: NGINX_PORT
-              value: "8080"
-            - name: BACKEND
-              value: "127.0.0.1"
-            - name: PORT
-              value: "3000"
-            - name: MEDIA_UPLOAD_MAX
-              value: 112m
-            - name: MCP_BACKEND
-              value: "127.0.0.1"
-            - name: MCP_PORT
-              value: "3100"
+          envFrom:
+            - configMapRef:
+                name: opengym-config
           resources:
             requests:
               cpu: 20m
@@ -133,6 +97,46 @@ spec:
             httpGet:
               path: /
               port: web
+            periodSeconds: 20
+            timeoutSeconds: 2
+            failureThreshold: 3
+        - name: mcp
+          image: ghcr.io/duartesantos8/opengym-mcp:1.4.5@sha256:f1f1a48ac79f8c7ea762ca30770764ec961e7c6901b28dd97dff47170f8af5c9
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1000
+          ports:
+            - name: mcp
+              containerPort: 3100
+          envFrom:
+            - configMapRef:
+                name: opengym-config
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          startupProbe:
+            httpGet:
+              path: /mcp/health
+              port: mcp
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /mcp/health
+              port: mcp
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /mcp/health
+              port: mcp
             periodSeconds: 20
             timeoutSeconds: 2
             failureThreshold: 3

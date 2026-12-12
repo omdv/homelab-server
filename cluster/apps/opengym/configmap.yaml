@@ -1,0 +1,30 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: opengym-config
+  labels:
+    app: opengym
+data:
+  PORT: "3000"
+  DATA_DIR: /data
+  RP_ID: gym.kblb.io
+  ORIGIN: https://gym.kblb.io
+  INVITE_ONLY: "1"
+  FIRST_USER_ADMIN: "1"
+  ALLOW_GUEST: "0"
+  PASSWORD_LOGIN: "1"
+  COACH_DISABLED: "1"
+  TRUST_PROXY: "0"
+  MCP: "on"
+  API_TOKENS: "on"
+  MEDIA_QUOTA_MB: "200"
+  MEDIA_VIDEO_MAX_MB: "100"
+  MEDIA_MIN_FREE_MB: "512"
+  NGINX_PORT: "8080"
+  BACKEND: "127.0.0.1"
+  MEDIA_UPLOAD_MAX: 112m
+  MCP_BACKEND: "127.0.0.1"
+  MCP_PORT: "3100"
+  OPENGYM_API_URL: http://127.0.0.1:3000
+  MCP_PATH: /mcp

@@ -10,12 +10,47 @@ Workout and body-weight tracking at **https://gym.kblb.io**. Argo CD deploys one
 | --- | --- |
 | `ghcr.io/duartesantos8/opengym-api:1.4.5` | `sha256:397c83e9ac33a413bc8f21e66b2e55038100fc7f9da900d80be28b30fbb12ea8` |
 | `ghcr.io/duartesantos8/opengym-web:1.4.5` | `sha256:e621677554302a0e1745e3b8c90acddc7d7149e118c4d683d51c13aa88f47d27` |
+| `ghcr.io/duartesantos8/opengym-mcp:1.4.5` | `sha256:f1f1a48ac79f8c7ea762ca30770764ec961e7c6901b28dd97dff47170f8af5c9` |
 
-Both images move together. The API runs as upstream's root-default user and writes `/data`; nginx runs as UID 101 on port 8080. The Service exposes only nginx. The two containers share loopback, with API on 3000. One replica and `Recreate` prevent overlapping API writers during deployment updates. Do not scale this file-backed workload above one replica or create a second workload against the claim.
+All three images move together. The API runs as upstream's root-default user and writes `/data`; nginx runs as UID 101 on port 8080; MCP runs as UID 1000 on port 3100 with no data mount. The Service exposes only nginx. The containers share loopback, with API on 3000. One replica and `Recreate` prevent overlapping API writers during deployment updates. Do not scale this file-backed workload above one replica or create a second workload against the claim.
 
-API resources: CPU request 100m / limit 1000m, memory 128Mi / 512Mi. Web: CPU 20m / 200m, memory 32Mi / 128Mi. Startup allows 150 seconds; readiness and liveness check both containers. Failed API readiness makes the whole pod unready. API `/api/health` also reports an unwritable data directory as unhealthy.
+API resources: CPU request 100m / limit 1000m, memory 128Mi / 512Mi. Web: CPU 20m / 200m, memory 32Mi / 128Mi. MCP: CPU 20m / 200m, memory 64Mi / 256Mi. Startup allows 150 seconds; readiness and liveness check all three containers. Failed API or MCP readiness makes the whole pod unready. API `/api/health` also reports an unwritable data directory as unhealthy; MCP probes its native `/mcp/health` directly.
 
-The complete data directory is on a 10Gi local PV at `/pool/config/opengym`. **The PV capacity is not a disk quota.** Uploads are limited to 200MiB per profile and 100MiB per video, with a 512MiB minimum-free threshold; nginx accepts media requests up to 112MiB. Monitor host free space, data growth, restarts, and readiness. No database, media downloader, AI Coach, MCP service, or provider credential is required.
+The complete data directory is on a 10Gi local PV at `/pool/config/opengym`. **The PV capacity is not a disk quota.** Uploads are limited to 200MiB per profile and 100MiB per video, with a 512MiB minimum-free threshold; nginx accepts media requests up to 112MiB. Monitor host free space, data growth, restarts, and readiness. No external database, media downloader, AI Coach, or provider credential is required.
+
+## Runtime configuration
+
+Edit the **`data` section of `configmap.yaml`** for all explicitly configured non-secret environment values. This is the explicit Kubernetes ConfigMap manifest. Kustomize adds a content hash to its name (`opengym-config-<hash>`) and rewrites all three containers' `envFrom` references. A configuration-only commit therefore changes the Pod template and Argo CD recreates the workload automatically. Do not disable the name hash or manually restart pods. Expect brief downtime with `Recreate`; reverting the Git change restores the corresponding configuration revision without replacing storage.
+
+`PASSWORD_LOGIN=1` is a feature flag, not a password. There are no credential values in this configuration and no deployment Secret is required. Never put passwords, API keys, bearer tokens, or signing material into `configmap.yaml`. A future deployment-owned credential must use a targeted `secretKeyRef` backed by the existing external-secret workflow. Native user credentials and signing material remain in the API's persistent data; MCP receives authorization per request, not from a shared token.
+
+## AI assistant integration (MCP)
+
+The [upstream MCP interface](https://github.com/DuarteSantos8/openGym/blob/v1.4.5/docs/MCP_REMOTE.md) is enabled at **https://gym.kblb.io/mcp**. The MCP container talks to the API at `127.0.0.1:3000`; nginx forwards `/mcp` and native OAuth discovery through the existing HTTPS route. No additional Service port, ingress, data mount, or network-policy allowance is needed. Only scoped API tokens are accepted by MCP, not full browser/mobile sessions.
+
+After Argo CD reconciles:
+
+1. In a compatible assistant, add a remote MCP connector with URL `https://gym.kblb.io/mcp` and native OAuth authentication; leave optional client credentials empty.
+2. Sign in to openGym and review the requested categories. Start with read-only access. Grant **Change directly** only for categories where you want the assistant to modify workouts or routines.
+3. Alternatively, create a scoped token in **Settings → Integrations → API tokens** and configure it privately in a client that supports an `Authorization: Bearer` header. Never store that token in Git, a ConfigMap, or a shared MCP environment.
+4. Revoke the connection/token in openGym when it is no longer needed. It authorizes the chosen assistant to receive the selected training data; assistant plan and connector availability are controlled by that provider.
+
+`COACH_DISABLED=1` remains set: this enables an external assistant connection, not the built-in AI Coach, and does not require or start calls using a server-side AI-provider key.
+
+These read-only checks are for the operator **after deployment**, not deployment commands:
+
+```sh
+curl -fsS https://gym.kblb.io/.well-known/oauth-protected-resource/mcp
+curl -fsS https://gym.kblb.io/.well-known/oauth-authorization-server
+curl -si https://gym.kblb.io/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"connectivity-check","version":"1"}}}'
+```
+
+Metadata must name the public origin and `/mcp` resource. The unauthenticated MCP request should return **401** with `WWW-Authenticate`, not an HTML app shell, Google redirect, or backend-unavailable response. After authorizing your own client, confirm it lists only permitted tools and that revocation removes access. Do not cache or challenge `/mcp`, `/api/oauth/`, or the OAuth discovery routes at Cloudflare.
+
+For rollback, revert this integration change in Git; Argo CD restores the earlier two-container workload with `MCP=off` and the existing data. Disabling MCP is **not** token revocation: revoke assistant grants separately if their API access must also end. Do not delete the PVC or data to undo an integration.
 
 ## Infrastructure prerequisites
 
@@ -52,7 +87,7 @@ Run from the repository root; these render commands do not contact the cluster:
 KUBECONFIG=/dev/null kubectl kustomize cluster/apps/opengym
 helm template apps cluster/apps/main --show-only templates/opengym.yaml
 yamllint -c .github/lint/.yamllint.yaml cluster/apps/opengym
-openspec validate add-opengym --strict
+openspec validate configure-opengym-mcp --strict
 ```
 
 All manifests are in this directory; there are no enrollment overlays or alternate source paths. The HTTPS route has no authentication or CORS middleware. The separate HTTP route only redirects to HTTPS.
@@ -112,8 +147,8 @@ For a production restore, first stop the writer under the same reconciliation co
 
 ## Updates, rollback, and removal
 
-Review upstream release notes and required configuration changes, obtain matching API/web release digests, and create a verified pre-upgrade backup. Update both image references together. Expect downtime from `Recreate`; verify health, passkeys, pairing/sync, and persisted data after reconciliation. Never enable multiple replicas to hide that downtime.
+Review upstream release notes and required configuration changes, obtain matching API/web/MCP release digests, and create a verified pre-upgrade backup. Update all three image references together. Expect downtime from `Recreate`; verify health, passkeys, pairing/sync, and persisted data after reconciliation. Never enable multiple replicas to hide that downtime.
 
-Rollback both images together. If the newer release changed stored data incompatibly, restore the matching pre-upgrade backup while the writer is stopped; an image-only downgrade is not a safe data migration. Do not expose an empty restored instance before reviewing its administrator ownership.
+Rollback all three images together. If the newer release changed stored data incompatibly, restore the matching pre-upgrade backup while the writer is stopped; an image-only downgrade is not a safe data migration. Do not expose an empty restored instance before reviewing its administrator ownership.
 
 PV/PVC have `Prune=false,Delete=false` and the PV has `Retain`. Application removal does not authorize deleting the data. After deliberately removing the workload, verify no pod uses the claim, take a final backup, and obtain explicit operator approval before deleting retained PVC/PV or host files. Rebinding a released PV requires inspecting and deliberately clearing its old claim identity; never delete the directory merely to resolve a binding problem.
