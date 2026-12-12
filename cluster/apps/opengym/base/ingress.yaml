@@ -1,0 +1,57 @@
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: opengym
+  namespace: apps
+  labels:
+    app: opengym
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    hajimari.io/enable: "true"
+    hajimari.io/icon: "dumbbell"
+    hajimari.io/url: "https://gym.kblb.io"
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - gym.kblb.io
+      secretName: my-certs-opengym
+  rules:
+    - host: gym.kblb.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: opengym
+                port:
+                  name: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: opengym-http
+  namespace: apps
+  labels:
+    app: opengym
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+    traefik.ingress.kubernetes.io/router.middlewares: apps-opengym-https@kubernetescrd
+    hajimari.io/enable: "false"
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: gym.kblb.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: opengym
+                port:
+                  name: http

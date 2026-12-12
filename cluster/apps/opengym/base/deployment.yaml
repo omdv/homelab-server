@@ -1,0 +1,142 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opengym
+  labels:
+    app: opengym
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: opengym
+  template:
+    metadata:
+      labels:
+        app: opengym
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: api
+          image: ghcr.io/duartesantos8/opengym-api:1.4.5@sha256:397c83e9ac33a413bc8f21e66b2e55038100fc7f9da900d80be28b30fbb12ea8
+          securityContext:
+            allowPrivilegeEscalation: false
+          ports:
+            - name: api
+              containerPort: 3000
+          env:
+            - name: PORT
+              value: "3000"
+            - name: DATA_DIR
+              value: /data
+            - name: RP_ID
+              value: gym.kblb.io
+            - name: ORIGIN
+              value: https://gym.kblb.io
+            - name: INVITE_ONLY
+              value: "1"
+            - name: FIRST_USER_ADMIN
+              value: "0"
+            - name: ALLOW_GUEST
+              value: "0"
+            - name: PASSWORD_LOGIN
+              value: "0"
+            - name: COACH_DISABLED
+              value: "1"
+            - name: TRUST_PROXY
+              value: "0"
+            - name: MCP
+              value: "off"
+            - name: MEDIA_QUOTA_MB
+              value: "200"
+            - name: MEDIA_VIDEO_MAX_MB
+              value: "100"
+            - name: MEDIA_MIN_FREE_MB
+              value: "512"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 1000m
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: api
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: api
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: api
+            periodSeconds: 20
+            timeoutSeconds: 2
+            failureThreshold: 3
+          volumeMounts:
+            - name: data
+              mountPath: /data
+        - name: web
+          image: ghcr.io/duartesantos8/opengym-web:1.4.5@sha256:e621677554302a0e1745e3b8c90acddc7d7149e118c4d683d51c13aa88f47d27
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 101
+          ports:
+            - name: web
+              containerPort: 8080
+          env:
+            - name: NGINX_PORT
+              value: "8080"
+            - name: BACKEND
+              value: "127.0.0.1"
+            - name: PORT
+              value: "3000"
+            - name: MEDIA_UPLOAD_MAX
+              value: 112m
+            - name: MCP_BACKEND
+              value: "127.0.0.1"
+            - name: MCP_PORT
+              value: "3100"
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          startupProbe:
+            httpGet:
+              path: /
+              port: web
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /
+              port: web
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: web
+            periodSeconds: 20
+            timeoutSeconds: 2
+            failureThreshold: 3
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: pvc-opengym-data
