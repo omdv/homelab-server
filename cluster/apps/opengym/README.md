@@ -1,6 +1,6 @@
 # openGym
 
-Workout and body-weight tracking at **https://gym.kblb.io**. The Application initially selects the Google-allowlisted bootstrap overlay. Public native authentication is enabled only after the staged enrollment procedure below; adding these files does not mean the service has been deployed.
+Workout and body-weight tracking at **https://gym.kblb.io**. Argo CD deploys one configuration directly from this directory. The ingress is public: no Google allowlist or oauth2-proxy login. Users register and authenticate through openGym itself.
 
 ## Release and runtime
 
@@ -19,14 +19,13 @@ The complete data directory is on a 10Gi local PV at `/pool/config/opengym`. **T
 
 ## Infrastructure prerequisites
 
-Use an authorized kubeconfig and verify the context before changing the cluster. Do not publish the bootstrap route until its Google allowlist is known to work.
+Use an authorized kubeconfig and verify the context before any operator-run infrastructure work. Configuration changes are deployed by Argo CD.
 
 ```sh
 kubectl config current-context
 kubectl get nodes -o wide
 kubectl -n networking get pods -l app.kubernetes.io/name=traefik --show-labels
 kubectl get clusterissuer letsencrypt-prod
-kubectl -n networking get middleware oauth2-proxy-chain
 ```
 
 The policy expects Traefik pods labelled `app.kubernetes.io/name=traefik` in `networking`, matching the checked-in chart. Confirm the live labels, NetworkPolicy enforcement, and that Traefik is not using a host-network arrangement that bypasses pod selectors. The API's port 3000 must not be reachable from other workloads. Kubelet probes and pod-local web-to-API traffic remain necessary.
@@ -51,60 +50,30 @@ Run from the repository root; these render commands do not contact the cluster:
 
 ```sh
 KUBECONFIG=/dev/null kubectl kustomize cluster/apps/opengym
-KUBECONFIG=/dev/null kubectl kustomize cluster/apps/opengym/bootstrap
-KUBECONFIG=/dev/null kubectl kustomize cluster/apps/opengym/restricted
 helm template apps cluster/apps/main --show-only templates/opengym.yaml
 yamllint -c .github/lint/.yamllint.yaml cluster/apps/opengym
 openspec validate add-opengym --strict
 ```
 
-Shared manifests live in `base/`; the public root, `bootstrap/`, and `restricted/` reference that directory without referencing each other. All phases retain the same resource names, storage binding, and hostname. Only bootstrap enables open signup and automatic first-user administration. Both protected phases attach oauth2-proxy only to the HTTPS ingress; the separate HTTP route always redirects to HTTPS. Public API preflights must not encounter authentication or CORS middleware.
+All manifests are in this directory; there are no enrollment overlays or alternate source paths. The HTTPS route has no authentication or CORS middleware. The separate HTTP route only redirects to HTTPS.
 
-## First deployment and enrollment
+## Accounts and public access
 
-Each transition changes `spec.source.path` in `cluster/apps/main/templates/opengym.yaml` through the normal GitOps review/publish/reconcile workflow. Do not use a live environment patch: self-healing would revert it. Do not publish all three transitions together.
+The API uses `INVITE_ONLY=0` and `FIRST_USER_ADMIN=1`. Registration requires no invitation; the first successfully registered profile on an empty instance becomes administrator. Subsequent registrations create ordinary profiles. This is the operator-selected public enrollment policy: anyone reaching the site can register, and whoever registers first can claim administrator access.
 
-### 1. Protected bootstrap
+After Argo CD syncs the configuration, open **https://gym.kblb.io**, create your profile with a passkey, and verify the Admin dashboard. There is no Google sign-in step. Keep this hostname stable: passkeys registered at localhost or another domain will not authenticate here.
 
-Initial source path: `cluster/apps/opengym/bootstrap`.
+Guest mode and password login remain disabled. Open signup does not permit unauthenticated access to another user's data; protected API requests still require a valid native session or bearer token. Existing profiles and administrator assignments survive the removal of the external login gate.
 
-After publishing this phase, verify the Application has reconciled the intended revision, storage is bound to the intended node, and both containers are ready:
+An empty restored volume, or deletion of every profile, makes first-profile administrator assignment available again. Preserve and restore the account database instead of exposing an empty instance unintentionally. Do not change to invite-only mode before an administrator exists.
 
-```sh
-kubectl -n argocd get application opengym
-kubectl -n apps get pvc pvc-opengym-data
-kubectl -n apps get pods -l app=opengym -o wide
-kubectl -n apps rollout status deployment/opengym --timeout=120s
-curl -I http://gym.kblb.io
-curl -I https://gym.kblb.io
-curl -i https://gym.kblb.io/api/config
-```
-
-HTTP must redirect to HTTPS. HTTPS must have a valid certificate; a client without an allowed Google session must be redirected to authentication or denied, never receive openGym configuration or registration options. Verify this before creating the first profile. Then sign in with the allowed Google identity in a browser, create the intended profile with a passkey at **https://gym.kblb.io**, and confirm the Admin dashboard and invitation creation work. Review all profiles created during this window. If another allowed person became administrator first, stop and resolve ownership while the outer gate remains in place.
-
-Never bootstrap passkeys at localhost or a temporary hostname: they would not authenticate at the production hostname. Keep user passkeys, Google credentials, invitations, cookies, and pairing tokens out of Git and terminal logs.
-
-### 2. Restricted enrollment, still behind Google
-
-Change the source path to `cluster/apps/opengym/restricted`, publish it, and wait for reconciliation and the replacement pod. Verify the running API configuration is `INVITE_ONLY=1`, `FIRST_USER_ADMIN=0`, `ALLOW_GUEST=0`, and `PASSWORD_LOGIN=0`. In the authenticated browser, `/api/config` must report `invite_only: true` and `allow_guest: false`; uninvited registration must fail, existing administrator login must work, and invitations must be manageable.
-
-Verify an unauthenticated external request is still stopped by Google. If anything fails or initialization is interrupted, stay here; do not remove the outer gate. An isolated empty-data test of the final settings must also reject uninvited registration rather than assigning an administrator. Never test that case by deleting production data.
-
-### 3. Public native authentication
-
-Only after step 2 passes, change the source path to `cluster/apps/opengym` and publish this **separate** transition. Removing the gate in the same reconciliation as changing signup settings risks exposing an old open-signup pod before its replacement is ready.
-
-The public site now uses openGym's own passkeys and invitations. There is no Google allowlist in this phase. Guest mode, password login, automatic first-user administration, Coach, and MCP remain disabled. An empty or replaced volume therefore requires operator recovery; it does not automatically reopen signup.
-
-Verify the original passkey, valid invitation enrollment, rejected uninvited signup, HTTP redirect, HTTPS certificate, and Hajimari link in the actual browser. Requests without valid authentication to `/api/me` or protected profile data must be rejected without data disclosure.
-
-For an access incident, return to the **restricted** overlay. Do not return to open-signup bootstrap as a routine rollback.
+Verify after deployment that HTTP redirects to HTTPS, TLS validates, the site and `/api/config` respond without a Google redirect, native registration works, and `/api/me` rejects an unauthenticated request. Keep credentials, session cookies, invitations, and pairing tokens out of Git and terminal logs.
 
 ## Native app and acceptance checks
 
 In an authenticated browser, use Settings → Account → Pair the mobile app. Redeem the one-time code in the app using `https://gym.kblb.io`. Save a small test workout and confirm the browser sees it. A redeemed code must not issue another usable token. Signing out everywhere revokes paired devices too; pair them again afterward.
 
-After public cutover, test both native origins:
+Test both native origins:
 
 ```sh
 for origin in https://localhost capacitor://localhost; do
@@ -135,16 +104,16 @@ Back up **all** of `/pool/config/opengym`: profiles, passkeys, per-profile state
    ```
 
    Compression is not encryption; the destination must already provide encrypted storage or the archive must be encrypted before leaving the host. A quiesced filesystem snapshot is also suitable if its export and restoration are documented.
-4. Restore one replica and verify health and a known workout. Restore the previous reconciliation settings and verify Argo CD agrees with the intended phase. Remove any temporary maintenance change through GitOps. On a failed backup, still restore normal service safely and report that no valid backup was obtained.
+4. Restore one replica and verify health and a known workout. Restore the previous reconciliation settings and verify Argo CD agrees with the checked-in configuration. Remove any temporary maintenance change through GitOps. On a failed backup, still restore normal service safely and report that no valid backup was obtained.
 5. Rehearse restoration into a **separate directory and isolated workload**, using the recorded image pair and no public ingress. Never bind it to the production claim. Check the archive listing, restore numeric ownership/permissions, compare stored signing/credential files without printing them, and verify expected profiles, workouts, and uploads.
 6. Use a valid test origin and test credential for authentication in the rehearsal; production passkeys do not authenticate on an unrelated hostname. Disable outbound notifications in the isolated copy. Confirm production data was untouched, then remove only disposable test resources.
 
-For a production restore, first stop the writer under the same reconciliation controls, preserve the current directory separately, and restore the complete consistent backup to the original path with its ownership. Resume with the compatible image pair and the same `RP_ID`/`ORIGIN`. Verify readiness, administrator login, data, and restricted enrollment before reopening access.
+For a production restore, first stop the writer under the same reconciliation controls, preserve the current directory separately, and restore the complete consistent backup to the original path with its ownership. Resume with the compatible image pair and the same `RP_ID`/`ORIGIN`. Verify readiness, administrator ownership, existing data, and the intended native authentication policy before reopening access.
 
 ## Updates, rollback, and removal
 
 Review upstream release notes and required configuration changes, obtain matching API/web release digests, and create a verified pre-upgrade backup. Update both image references together. Expect downtime from `Recreate`; verify health, passkeys, pairing/sync, and persisted data after reconciliation. Never enable multiple replicas to hide that downtime.
 
-Rollback both images together. If the newer release changed stored data incompatibly, restore the matching pre-upgrade backup while the writer is stopped; an image-only downgrade is not a safe data migration. Keep enrollment restricted throughout recovery.
+Rollback both images together. If the newer release changed stored data incompatibly, restore the matching pre-upgrade backup while the writer is stopped; an image-only downgrade is not a safe data migration. Do not expose an empty restored instance before reviewing its administrator ownership.
 
 PV/PVC have `Prune=false,Delete=false` and the PV has `Retain`. Application removal does not authorize deleting the data. After deliberately removing the workload, verify no pod uses the claim, take a final backup, and obtain explicit operator approval before deleting retained PVC/PV or host files. Rebinding a released PV requires inspecting and deliberately clearing its old claim identity; never delete the directory merely to resolve a binding problem.

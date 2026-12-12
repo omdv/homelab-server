@@ -36,9 +36,9 @@ spec:
             - name: ORIGIN
               value: https://gym.kblb.io
             - name: INVITE_ONLY
-              value: "1"
-            - name: FIRST_USER_ADMIN
               value: "0"
+            - name: FIRST_USER_ADMIN
+              value: "1"
             - name: ALLOW_GUEST
               value: "0"
             - name: PASSWORD_LOGIN
