@@ -4,13 +4,13 @@ Workout and body-weight tracking at **https://gym.kblb.io**. Argo CD deploys one
 
 ## Release and runtime
 
-[Upstream release v1.4.5](https://github.com/DuarteSantos8/openGym/releases/tag/v1.4.5), source revision `2d70e026effc6602f513555166a97443520f0572`. These immutable OCI index digests include Linux amd64 and arm64 images:
+[Upstream release v1.4.6](https://github.com/DuarteSantos8/openGym/releases/tag/v1.4.6), source revision `97f0c91925106f505838e22e7cdc9ce49a323deb`. These immutable OCI index digests include Linux amd64 and arm64 images:
 
 | Image | Index digest |
 | --- | --- |
-| `ghcr.io/duartesantos8/opengym-api:1.4.5` | `sha256:397c83e9ac33a413bc8f21e66b2e55038100fc7f9da900d80be28b30fbb12ea8` |
-| `ghcr.io/duartesantos8/opengym-web:1.4.5` | `sha256:e621677554302a0e1745e3b8c90acddc7d7149e118c4d683d51c13aa88f47d27` |
-| `ghcr.io/duartesantos8/opengym-mcp:1.4.5` | `sha256:f1f1a48ac79f8c7ea762ca30770764ec961e7c6901b28dd97dff47170f8af5c9` |
+| `ghcr.io/duartesantos8/opengym-api:1.4.6` | `sha256:1913df42d97a3187a02281359b4b8b4835c844ea0f6665cb17cca07e74ec7f00` |
+| `ghcr.io/duartesantos8/opengym-web:1.4.6` | `sha256:0090133859add25df7e53d707176071d10654bac4611ab57924430b76f6b0d53` |
+| `ghcr.io/duartesantos8/opengym-mcp:1.4.6` | `sha256:ecc1f9048aabd508b1bb41c0a64deb26da24583c50dc9777f6def04352cd1287` |
 
 All three images move together. The API runs as upstream's root-default user and writes `/data`; nginx runs as UID 101 on port 8080; MCP runs as UID 1000 on port 3100 with no data mount. The Service exposes only nginx. The containers share loopback, with API on 3000. One replica and `Recreate` prevent overlapping API writers during deployment updates. Do not scale this file-backed workload above one replica or create a second workload against the claim.
 
@@ -26,7 +26,9 @@ Edit the **`data` section of `configmap.yaml`** for all explicitly configured no
 
 ## AI assistant integration (MCP)
 
-The [upstream MCP interface](https://github.com/DuarteSantos8/openGym/blob/v1.4.5/docs/MCP_REMOTE.md) is enabled at **https://gym.kblb.io/mcp**. The MCP container talks to the API at `127.0.0.1:3000`; nginx forwards `/mcp` and native OAuth discovery through the existing HTTPS route. No additional Service port, ingress, data mount, or network-policy allowance is needed. Only scoped API tokens are accepted by MCP, not full browser/mobile sessions.
+The [upstream MCP interface](https://github.com/DuarteSantos8/openGym/blob/v1.4.6/docs/MCP_REMOTE.md) is enabled at **https://gym.kblb.io/mcp**. The MCP container talks to the API at `127.0.0.1:3000`; nginx forwards `/mcp` and native OAuth discovery through the existing HTTPS route. No additional Service port, ingress, data mount, or network-policy allowance is needed. Only scoped API tokens are accepted by MCP, not full browser/mobile sessions.
+
+Version 1.4.6 fixes [ChatGPT connector sign-in](https://github.com/DuarteSantos8/openGym/issues/1251): ChatGPT's metadata prefers `private_key_jwt` but also supports `none`, which openGym now accepts with PKCE. No client secret or additional environment setting is required.
 
 After Argo CD reconciles:
 
