@@ -14,7 +14,6 @@ data:
   FIRST_USER_ADMIN: "1"
   ALLOW_GUEST: "0"
   PASSWORD_LOGIN: "1"
-  COACH_DISABLED: "1"
   TRUST_PROXY: "0"
   MCP: "on"
   API_TOKENS: "on"

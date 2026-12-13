@@ -37,7 +37,7 @@ After Argo CD reconciles:
 3. Alternatively, create a scoped token in **Settings → Integrations → API tokens** and configure it privately in a client that supports an `Authorization: Bearer` header. Never store that token in Git, a ConfigMap, or a shared MCP environment.
 4. Revoke the connection/token in openGym when it is no longer needed. It authorizes the chosen assistant to receive the selected training data; assistant plan and connector availability are controlled by that provider.
 
-`COACH_DISABLED=1` remains set: this enables an external assistant connection, not the built-in AI Coach, and does not require or start calls using a server-side AI-provider key.
+MCP connects an external assistant and does not require a server-side AI-provider key. The separate built-in AI Coach is configured through the admin dashboard.
 
 These read-only checks are for the operator **after deployment**, not deployment commands:
 
@@ -53,6 +53,12 @@ curl -si https://gym.kblb.io/mcp \
 Metadata must name the public origin and `/mcp` resource. The unauthenticated MCP request should return **401** with `WWW-Authenticate`, not an HTML app shell, Google redirect, or backend-unavailable response. After authorizing your own client, confirm it lists only permitted tools and that revocation removes access. Do not cache or challenge `/mcp`, `/api/oauth/`, or the OAuth discovery routes at Cloudflare.
 
 For rollback, revert this integration change in Git; Argo CD restores the earlier two-container workload with `MCP=off` and the existing data. Disabling MCP is **not** token revocation: revoke assistant grants separately if their API access must also end. Do not delete the PVC or data to undo an integration.
+
+## AI Coach
+
+`COACH_DISABLED` is not set, so the server does not force-disable the built-in Coach. After Argo CD reconciles the ConfigMap change and replaces the Pod, open **Settings → Account → Admin dashboard → AI Coach → Set up the Coach**. Connect a supported provider, run **Test the Coach**, and turn on the Coach switch.
+
+Removing the environment override does not itself configure a provider or turn on the Coach. API-key and OpenAI-compatible providers work with the current image. Configure credentials privately in the admin dashboard, never in the ConfigMap or Git. ChatGPT's MCP subscription connector remains independent of this setup.
 
 ## Infrastructure prerequisites
 
