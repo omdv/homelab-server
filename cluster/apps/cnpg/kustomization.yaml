@@ -4,5 +4,8 @@ kind: Kustomization
 resources:
   - cluster.yaml
   - external-secret-backblaze.yaml
+  - external-secret-qm.yaml
+  - qm-database.yaml
+  - qm-ca-reader.yaml
   - objectstore.yaml
   - scheduled-backup.yaml

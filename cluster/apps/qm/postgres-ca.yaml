@@ -1,0 +1,77 @@
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: qm-ca-reader
+automountServiceAccountToken: false
+---
+# ESO 0.5.8 reads static SA tokens; it does not use TokenRequest.
+# This token is only used by ESO and is never mounted into the QM pod.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: qm-ca-reader-token
+  annotations:
+    kubernetes.io/service-account.name: qm-ca-reader
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: qm-ca-self-review
+rules:
+  - apiGroups: [authorization.k8s.io]
+    resources: [selfsubjectrulesreviews]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: qm-ca-self-review
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: qm-ca-self-review
+subjects:
+  - kind: ServiceAccount
+    name: qm-ca-reader
+    namespace: apps
+---
+apiVersion: external-secrets.io/v1beta1
+kind: SecretStore
+metadata:
+  name: qm-postgres-ca
+spec:
+  provider:
+    kubernetes:
+      remoteNamespace: cnpg-system
+      server:
+        url: https://kubernetes.default.svc
+        caProvider:
+          type: ConfigMap
+          name: kube-root-ca.crt
+          key: ca.crt
+      auth:
+        token:
+          bearerToken:
+            name: qm-ca-reader-token
+            key: token
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata:
+  name: qm-postgres-ca
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    name: qm-postgres-ca
+    kind: SecretStore
+  target:
+    name: qm-postgres-ca
+    creationPolicy: Owner
+    deletionPolicy: Retain
+  data:
+    - secretKey: ca.crt
+      remoteRef:
+        key: cnpg-cluster-ca
+        property: ca.crt

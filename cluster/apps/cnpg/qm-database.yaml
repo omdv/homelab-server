@@ -1,0 +1,20 @@
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: qm
+  namespace: cnpg-system
+spec:
+  name: qm
+  owner: qm
+  cluster:
+    name: cnpg-cluster
+  ensure: present
+  databaseReclaimPolicy: retain
+  extensions:
+    - name: btree_gin
+      ensure: present
+      schema: public
+    - name: pg_trgm
+      ensure: present
+      schema: public

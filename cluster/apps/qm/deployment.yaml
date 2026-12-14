@@ -1,0 +1,181 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qm
+  labels:
+    app: qm
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: qm
+  template:
+    metadata:
+      labels:
+        app: qm
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: homelab
+        kubernetes.io/arch: amd64
+      terminationGracePeriodSeconds: 90
+      initContainers:
+        - name: data-permissions
+          image: docker.io/library/docker:29-cli@sha256:7033d6e9290fd5ef08d3844decb87257ec87670a62865d5be57f8fa10bbb3a08
+          command: [sh, -ec, "chown 1000:1000 /data && chmod 0750 /data"]
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+              add: [CHOWN, FOWNER]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+        - name: docker
+          image: docker.io/library/docker:29-dind@sha256:ff6bd2b68a433ad63bb88db1db2087d0e6d1a5a913b3ca42dfe3cb3bd6475881
+          restartPolicy: Always
+          command: [sh, /opt/qm-init/start-docker.sh]
+          env:
+            - name: DOCKER_HOST
+              value: unix:///run/qm-docker/docker.sock
+            - name: DOCKER_TLS_CERTDIR
+              value: ""
+          securityContext:
+            privileged: true
+            runAsUser: 0
+          startupProbe:
+            exec:
+              command: [docker, info]
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: [docker, info]
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+          volumeMounts:
+            - name: docker-data
+              mountPath: /var/lib/docker
+            - name: docker-socket
+              mountPath: /run/qm-docker
+            - name: initialization
+              mountPath: /opt/qm-init
+              readOnly: true
+            # Docker resolves published-app bind mounts in the daemon's
+            # namespace, so this path must match core's /data exactly.
+            - name: data
+              mountPath: /data
+        - name: execution-images
+          image: docker.io/library/docker:29-cli@sha256:7033d6e9290fd5ef08d3844decb87257ec87670a62865d5be57f8fa10bbb3a08
+          command: [sh, /opt/qm-init/initialize-images.sh]
+          env:
+            - name: DOCKER_HOST
+              value: unix:///run/qm-docker/docker.sock
+            - name: HOME
+              value: /tmp
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          volumeMounts:
+            - name: docker-socket
+              mountPath: /run/qm-docker
+            - name: initialization
+              mountPath: /opt/qm-init
+              readOnly: true
+      containers:
+        - name: core
+          image: ghcr.io/yc-software/qm/core@sha256:a64d18cc72fa8d0f7af295e5e502a62e5ed5a406f2deee59351b4a51f76ac75b
+          envFrom:
+            - configMapRef:
+                name: qm-config
+            - secretRef:
+                name: qm-runtime
+          ports:
+            - name: public
+              containerPort: 8000
+          startupProbe:
+            httpGet:
+              path: /readyz
+              port: public
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: public
+            periodSeconds: 10
+            timeoutSeconds: 3
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: docker-socket
+              mountPath: /run/qm-docker
+            - name: postgres-ca
+              mountPath: /etc/qm-postgres
+              readOnly: true
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: pvc-qm-data
+        - name: docker-data
+          persistentVolumeClaim:
+            claimName: pvc-qm-docker
+        - name: docker-socket
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: initialization
+          configMap:
+            name: qm-initialization
+        - name: postgres-ca
+          secret:
+            secretName: qm-postgres-ca
+            items:
+              - key: ca.crt
+                path: ca.crt

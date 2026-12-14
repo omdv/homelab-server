@@ -1,0 +1,25 @@
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: qm-ca-reader
+  namespace: cnpg-system
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [cnpg-cluster-ca]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: qm-ca-reader
+  namespace: cnpg-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: qm-ca-reader
+subjects:
+  - kind: ServiceAccount
+    name: qm-ca-reader
+    namespace: apps

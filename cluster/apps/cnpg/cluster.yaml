@@ -8,6 +8,22 @@ spec:
 
   instances: 1
 
+  managed:
+    roles:
+      # No memberships or grants to unrelated application data. PostgreSQL's
+      # default PUBLIC CONNECT privilege is not a grant on application tables.
+      - name: qm
+        ensure: present
+        login: true
+        superuser: false
+        createdb: false
+        createrole: false
+        replication: false
+        bypassrls: false
+        inRoles: []
+        passwordSecret:
+          name: qm-database-credentials
+
   storage:
     size: 10Gi
     storageClass: local-path
